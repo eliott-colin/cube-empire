@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { memo, useEffect, useMemo, useRef } from 'react';
-import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Platform, ScrollView, View, type HostInstance, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { G, Line, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { TRIBES, UNITS } from '@/game/data';
@@ -17,7 +17,14 @@ interface Props {
   attackTiles: Set<number>;
   zoom: number;
   onTap: (x: number, y: number) => void;
+  /** Demande de zoom par la molette ou le pincement du pavé tactile (web) : facteur multiplicatif. */
+  onZoom?: (factor: number) => void;
 }
+
+/** Largeur d'une case à l'écran au zoom 1, en points. */
+export const BASE_TILE = 100;
+/** Opacité du brouillard : la zone explorée doit ressortir. */
+const FOG_OPACITY = 0.38;
 
 /** Couche d'un sprite : clé du manifeste et opacité. */
 interface Layer {
@@ -31,7 +38,9 @@ interface Layer {
  * supérieure de la case tombe sur le pixel (anchorX, anchorY) de chaque image.
  */
 function geometry(size: number, zoom: number) {
-  const TW = 60 * zoom;
+  const TW = BASE_TILE * zoom;
+  /** Échelle des éléments d'interface (barres de vie, traits), 1 pour une case de 60 points. */
+  const z = TW / 60;
   const TH = TW / 2;
   const k = TW / SPRITE_META.tileWidth;
   const sw = SPRITE_META.width * k;
@@ -40,34 +49,76 @@ function geometry(size: number, zoom: number) {
   const ay = SPRITE_META.anchorY * k;
   // Marges pour que les sprites des cases du bord ne soient pas rognés.
   const ox = (size - 1) * (TW / 2) + ax;
-  const oy = ay + 4 * zoom;
+  const oy = ay + 4 * z;
   const width = (size - 1) * TW + sw;
   const height = oy + (size - 1) * TH + (sh - ay);
   /** Centre de la face supérieure de la case (x, y). */
   const center = (x: number, y: number) => ({ cx: (x - y) * (TW / 2) + ox, cy: (x + y) * (TH / 2) + oy });
-  return { TW, TH, sw, sh, ax, ay, ox, oy, width, height, center };
+  return { TW, TH, z, sw, sh, ax, ay, ox, oy, width, height, center };
 }
 
-export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onTap }: Props) {
+export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onTap, onZoom }: Props) {
   const size = state.size;
   const g = geometry(size, zoom);
-  const { TW, TH, sw, sh, ax, ay, width, height, center } = g;
+  const { TW, TH, z, sw, sh, ax, ay, width, height, center } = g;
+  // Étiquettes de ville : grossissent moins vite que la carte pour ne pas masquer les cases voisines.
+  const lz = 0.6 + 0.4 * z;
 
   const hRef = useRef<ScrollViewInstance>(null);
   const vRef = useRef<ScrollViewInstance>(null);
+  const mapRef = useRef<HostInstance>(null);
+  const scroll = useRef({ x: 0, y: 0 });
+  const viewport = useRef({ w: 0, h: 0 });
+  const prevZoom = useRef(zoom);
 
-  // Centrer la vue sur la capitale du joueur à l'ouverture.
+  const scrollTo = (x: number, y: number) => {
+    scroll.current = { x: Math.max(0, x), y: Math.max(0, y) };
+    hRef.current?.scrollTo({ x: scroll.current.x, animated: false });
+    vRef.current?.scrollTo({ y: scroll.current.y, animated: false });
+  };
+
+  // Centrer la vue sur la capitale du joueur à l'ouverture et au changement de joueur,
+  // dès que la taille de la zone d'affichage est connue (onLayout peut arriver après le montage).
   const capital = state.cities.find((c) => c.owner === viewer && c.capital) ?? state.cities.find((c) => c.owner === viewer);
-  useEffect(() => {
-    if (!capital) return;
+  const centeredFor = useRef<number | null>(null);
+  const centerOnCapital = () => {
+    const { w, h } = viewport.current;
+    if (!capital || w === 0 || centeredFor.current === viewer) return;
+    centeredFor.current = viewer;
     const { cx, cy } = center(capital.x, capital.y);
-    const t = setTimeout(() => {
-      hRef.current?.scrollTo({ x: Math.max(0, cx - 180), animated: false });
-      vRef.current?.scrollTo({ y: Math.max(0, cy - 220), animated: false });
-    }, 50);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewer, zoom]);
+    setTimeout(() => scrollTo(cx - w / 2, cy - h / 2), 50);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(centerOnCapital, [viewer]);
+
+  // Au changement de zoom, garder le même point au centre de l'écran (la carte grandit linéairement).
+  useLayoutEffect(() => {
+    const ratio = zoom / prevZoom.current;
+    prevZoom.current = zoom;
+    if (ratio === 1) return;
+    const { w, h } = viewport.current;
+    scrollTo((scroll.current.x + w / 2) * ratio - w / 2, (scroll.current.y + h / 2) * ratio - h / 2);
+  }, [zoom]);
+
+  // Web : molette avec Ctrl / pincement du pavé tactile pour zoomer.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !onZoom) return;
+    const el = mapRef.current as unknown as HTMLElement | null;
+    if (!el?.addEventListener) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      // Un cran de molette (deltaY ≈ 100) donne environ ±20 % ; le pavé tactile envoie de petits deltas.
+      onZoom(Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.002));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [onZoom]);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    viewport.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
+    centerOnCapital();
+  };
 
   // Ordre du peintre : des cases du fond vers celles du premier plan.
   const order = useMemo(() => {
@@ -90,8 +141,21 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
     `${cx},${cy - TH / 2} ${cx + TW / 2},${cy} ${cx},${cy + TH / 2} ${cx - TW / 2},${cy}`;
 
   return (
-    <ScrollView ref={vRef} style={{ flex: 1, backgroundColor: C.fog }} contentContainerStyle={{ minHeight: '100%' }}>
-      <ScrollView ref={hRef} horizontal contentContainerStyle={{ minWidth: '100%' }}>
+    <View ref={mapRef} style={{ flex: 1 }} onLayout={onLayout}>
+    <ScrollView
+      ref={vRef}
+      style={{ flex: 1, backgroundColor: C.fog }}
+      contentContainerStyle={{ minHeight: '100%', justifyContent: 'center' }}
+      scrollEventThrottle={32}
+      onScroll={(e) => (scroll.current.y = e.nativeEvent.contentOffset.y)}
+    >
+      <ScrollView
+        ref={hRef}
+        horizontal
+        contentContainerStyle={{ minWidth: '100%', justifyContent: 'center' }}
+        scrollEventThrottle={32}
+        onScroll={(e) => (scroll.current.x = e.nativeEvent.contentOffset.x)}
+      >
         <View style={{ width, height }}>
           {/* Calque 1 : sprites, dans l'ordre du peintre */}
           {order.map(([x, y]) => {
@@ -136,7 +200,7 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
                   cx={cx}
                   cy={cy}
                   points={diamond(cx, cy)}
-                  zoom={zoom}
+                  zoom={z}
                   borderColor={o >= 0 ? TRIBES[state.players[o].tribe].color : ''}
                   edges={edges.map((e) => `${e.x1},${e.y1},${e.x2},${e.y2}`).join(';')}
                   unit={explored(x, y) ? unitMap.get(i) : undefined}
@@ -153,11 +217,11 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
               .map((c) => {
                 const { cx, cy } = center(c.x, c.y);
                 const label = `${c.capital ? '★ ' : ''}${c.name} · ${c.level}`;
-                const w = label.length * 6.4 * zoom + 10;
+                const w = label.length * 6.4 * lz + 10;
                 return (
                   <G key={`lbl${c.id}`} pointerEvents="none">
-                    <Rect x={cx - w / 2} y={cy + 12 * zoom} width={w} height={15 * zoom} rx={4} fill="#000" opacity={0.55} />
-                    <SvgText x={cx} y={cy + 23 * zoom} fill={TRIBES[state.players[c.owner].tribe].color === '#e6b422' ? '#ffe08a' : '#ffffff'} fontSize={11 * zoom} fontWeight="bold" textAnchor="middle">
+                    <Rect x={cx - w / 2} y={cy + 12 * z} width={w} height={15 * lz} rx={4} fill="#000" opacity={0.55} />
+                    <SvgText x={cx} y={cy + 12 * z + 11 * lz} fill={TRIBES[state.players[c.owner].tribe].color === '#e6b422' ? '#ffe08a' : '#ffffff'} fontSize={11 * lz} fontWeight="bold" textAnchor="middle">
                       {label}
                     </SvgText>
                   </G>
@@ -167,6 +231,7 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
         </View>
       </ScrollView>
     </ScrollView>
+    </View>
   );
 }
 
@@ -196,7 +261,7 @@ function citySprites(s: GameState, city: City): Layer[] {
 
 /** Sprites superposés d'une case, du sol vers le haut. */
 function tileLayers(s: GameState, viewer: number, x: number, y: number, unit: Unit | undefined): Layer[] {
-  if (!isExplored(s, viewer, x, y)) return [{ key: 'terrain/fog' }];
+  if (!isExplored(s, viewer, x, y)) return [{ key: 'terrain/fog', opacity: FOG_OPACITY }];
   const tile = s.tiles[y * s.size + x];
   const v = variant(x, y);
   const out: Layer[] = [{ key: `terrain/${tile.t}_${v}` }];

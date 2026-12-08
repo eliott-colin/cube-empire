@@ -56,9 +56,16 @@ interface Props {
   subtitle?: string;
 }
 
+// Au-delà de 1,6, les sprites (320 px pour une case de 256 px) seraient agrandis et flous.
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 1.6;
+const ZOOM_STEP = 1.25;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+
 export function GameScreen({ state, viewer, canAct, busy, onAction, onExit, subtitle }: Props) {
   const [sel, setSel] = useState<{ x: number; y: number } | null>(null);
   const [zoom, setZoom] = useState(1);
+  const zoomBy = useCallback((f: number) => setZoom((z) => clampZoom(z * f)), []);
   const [modal, setModal] = useState<null | 'tech' | 'diplo' | 'menu' | 'log'>(null);
   const [toast, setToast] = useState<string | null>(null);
   const { width } = useWindowDimensions();
@@ -155,8 +162,8 @@ export function GameScreen({ state, viewer, canAct, busy, onAction, onExit, subt
         <Btn small label="Technologies" onPress={() => setModal('tech')} />
         <Btn small label={offers.length ? `Diplomatie (${offers.length})` : 'Diplomatie'} onPress={() => setModal('diplo')} />
         <Btn small label="Journal" onPress={() => setModal('log')} />
-        <Btn small label="−" onPress={() => setZoom((z) => Math.max(0.5, +(z - 0.2).toFixed(1)))} />
-        <Btn small label="+" onPress={() => setZoom((z) => Math.min(1.8, +(z + 0.2).toFixed(1)))} />
+        <Btn small label="−" onPress={() => zoomBy(1 / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} />
+        <Btn small label="+" onPress={() => zoomBy(ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} />
         <Btn small label="Menu" onPress={() => setModal('menu')} />
       </View>
 
@@ -170,6 +177,7 @@ export function GameScreen({ state, viewer, canAct, busy, onAction, onExit, subt
             attackTiles={attackTiles}
             zoom={zoom}
             onTap={onTap}
+            onZoom={zoomBy}
           />
           {busy && (
             <View style={styles.busy}>
