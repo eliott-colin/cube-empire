@@ -178,6 +178,8 @@ export function GameScreen({ state, viewer, canAct, busy, onAction, onExit, subt
             zoom={zoom}
             onTap={onTap}
             onZoom={zoomBy}
+            minZoom={ZOOM_MIN}
+            maxZoom={ZOOM_MAX}
           />
           {busy && (
             <View style={styles.busy}>

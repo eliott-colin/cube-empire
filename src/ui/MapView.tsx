@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Platform, ScrollView, View, type HostInstance, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, ScrollView, View, type HostInstance, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Svg, { G, Line, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { TRIBES, UNITS } from '@/game/data';
@@ -17,8 +18,11 @@ interface Props {
   attackTiles: Set<number>;
   zoom: number;
   onTap: (x: number, y: number) => void;
-  /** Demande de zoom par la molette ou le pincement du pavé tactile (web) : facteur multiplicatif. */
+  /** Demande de zoom (molette, pavé tactile, pincement à deux doigts) : facteur multiplicatif. */
   onZoom?: (factor: number) => void;
+  /** Bornes du zoom, pour limiter l'agrandissement visuel pendant un pincement. */
+  minZoom?: number;
+  maxZoom?: number;
 }
 
 /** Largeur d'une case à l'écran au zoom 1, en points. */
@@ -57,7 +61,7 @@ function geometry(size: number, zoom: number) {
   return { TW, TH, z, sw, sh, ax, ay, ox, oy, width, height, center };
 }
 
-export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onTap, onZoom }: Props) {
+export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onTap, onZoom, minZoom = 0.5, maxZoom = 2 }: Props) {
   const size = state.size;
   const g = geometry(size, zoom);
   const { TW, TH, z, sw, sh, ax, ay, width, height, center } = g;
@@ -91,16 +95,84 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(centerOnCapital, [viewer]);
 
-  // Au changement de zoom, garder le même point au centre de l'écran (la carte grandit linéairement).
+  // Pincement : agrandissement visuel immédiat (transformation, sans redessiner les ~300 images),
+  // puis zoom réel au relâchement.
+  const [anim] = useState(() => {
+    const scale = new Animated.Value(1);
+    const fx = new Animated.Value(0);
+    const fy = new Animated.Value(0);
+    return {
+      scale,
+      fx,
+      fy,
+      transform: [
+        { translateX: fx },
+        { translateY: fy },
+        { scale },
+        { translateX: Animated.multiply(fx, -1) },
+        { translateY: Animated.multiply(fy, -1) },
+      ],
+    };
+  });
+  const { scale: pinchScale, fx: pinchFx, fy: pinchFy } = anim;
+  /** Point de l'écran (relatif à la zone de carte) à garder fixe au prochain changement de zoom. */
+  const zoomFocal = useRef<{ x: number; y: number } | null>(null);
+
+  // Au changement de zoom, garder fixe le point visé (centre de l'écran par défaut) :
+  // la carte grandit linéairement avec le zoom.
   useLayoutEffect(() => {
     const ratio = zoom / prevZoom.current;
     prevZoom.current = zoom;
-    if (ratio === 1) return;
     const { w, h } = viewport.current;
-    scrollTo((scroll.current.x + w / 2) * ratio - w / 2, (scroll.current.y + h / 2) * ratio - h / 2);
+    const f = zoomFocal.current ?? { x: w / 2, y: h / 2 };
+    zoomFocal.current = null;
+    if (ratio !== 1) scrollTo((scroll.current.x + f.x) * ratio - f.x, (scroll.current.y + f.y) * ratio - f.y);
+    // Fin d'un pincement : la carte est maintenant redessinée à la bonne taille.
+    pinchScale.setValue(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom]);
 
-  // Web : molette avec Ctrl / pincement du pavé tactile pour zoomer.
+  const pinch = useRef({ fx: 0, fy: 0, s: 1, active: false });
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  const clampScale = (s: number) => Math.min(maxZoom / zoomRef.current, Math.max(minZoom / zoomRef.current, s));
+  const pinchBegin = (fx: number, fy: number) => {
+    const { w, h } = viewport.current;
+    pinch.current = { fx, fy, s: 1, active: true };
+    // La transformation s'applique autour du centre de la vue : exprimer le foyer par rapport à lui.
+    pinchFx.setValue(fx - w / 2);
+    pinchFy.setValue(fy - h / 2);
+  };
+  const pinchUpdate = (s: number) => {
+    if (!pinch.current.active) return;
+    pinch.current.s = clampScale(s);
+    pinchScale.setValue(pinch.current.s);
+  };
+  const pinchEnd = () => {
+    if (!pinch.current.active) return;
+    pinch.current.active = false;
+    const s = pinch.current.s;
+    if (!onZoom || Math.abs(s - 1) < 0.02) {
+      pinchScale.setValue(1);
+      return;
+    }
+    zoomFocal.current = { x: pinch.current.fx, y: pinch.current.fy };
+    onZoom(s);
+  };
+
+  // iOS / Android : pincement à deux doigts (react-native-gesture-handler 3, rappels sur le fil JS).
+  const pinchGesture = usePinchGesture({
+    enabled: Platform.OS !== 'web',
+    disableReanimated: true,
+    runOnJS: true,
+    onActivate: (e) => pinchBegin(e.focalX, e.focalY),
+    onUpdate: (e) => pinchUpdate(e.scale),
+    onFinalize: () => pinchEnd(),
+  });
+
+  // Web : Ctrl + molette / pincement du pavé tactile, et pincement à deux doigts sur écran tactile.
   useEffect(() => {
     if (Platform.OS !== 'web' || !onZoom) return;
     const el = mapRef.current as unknown as HTMLElement | null;
@@ -108,11 +180,41 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zoomFocal.current = { x: e.clientX - r.left, y: e.clientY - r.top };
       // Un cran de molette (deltaY ≈ 100) donne environ ±20 % ; le pavé tactile envoie de petits deltas.
       onZoom(Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.002));
     };
+    let d0 = 0;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const r = el.getBoundingClientRect();
+      d0 = dist(e.touches) || 1;
+      pinchBegin((e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !pinch.current.active) return;
+      // Empêcher le zoom de la page entière et le défilement pendant le pincement.
+      e.preventDefault();
+      pinchUpdate(dist(e.touches) / d0);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinchEnd();
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onZoom]);
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -141,7 +243,11 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
     `${cx},${cy - TH / 2} ${cx + TW / 2},${cy} ${cx},${cy + TH / 2} ${cx - TW / 2},${cy}`;
 
   return (
-    <View ref={mapRef} style={{ flex: 1 }} onLayout={onLayout}>
+    <GestureDetector gesture={pinchGesture}>
+    <View ref={mapRef} style={{ flex: 1, overflow: 'hidden', backgroundColor: C.fog }} onLayout={onLayout}>
+    <Animated.View
+      style={{ flex: 1, transform: anim.transform }}
+    >
     <ScrollView
       ref={vRef}
       style={{ flex: 1, backgroundColor: C.fog }}
@@ -231,7 +337,9 @@ export function MapView({ state, viewer, selected, reach, attackTiles, zoom, onT
         </View>
       </ScrollView>
     </ScrollView>
+    </Animated.View>
     </View>
+    </GestureDetector>
   );
 }
 
