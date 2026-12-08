@@ -39,7 +39,16 @@ export type TechId =
   | 'mathematics'
   | 'philosophy'
   | 'trade'
-  | 'diplomacy';
+  | 'diplomacy'
+  | 'fortification'
+  | 'longbow'
+  | 'warships'
+  | 'monarchy'
+  | 'admiralty'
+  | 'engineering'
+  | 'tactics'
+  | 'chivalry'
+  | 'bastion';
 
 export type UnitType =
   | 'warrior'
@@ -164,6 +173,7 @@ export type Action =
   | { type: 'research'; tech: TechId }
   | { type: 'train'; cityId: number; unit: UnitType }
   | { type: 'build'; x: number; y: number; kind: BuildKind }
+  | { type: 'fortify'; cityId: number }
   | { type: 'reward'; cityId: number; choice: LevelReward }
   | { type: 'proposePeace'; to: number }
   | { type: 'acceptPeace'; from: number }

@@ -5,7 +5,7 @@ import { C } from '@/ui/theme';
 
 const STEPS: [string, string][] = [
   ['1. Les étoiles', 'Chaque ville produit des étoiles à chaque tour : niveau de la ville, +1 pour la capitale, plus les ateliers, parcs et marchés. Les étoiles financent tout.'],
-  ['2. Les technologies', 'Ouvrez « Technologies » pour débloquer récoltes, bâtiments et unités. Le coût augmente avec le nombre de villes. La Philosophie réduit toutes les recherches de 33 %.'],
+  ['2. Les technologies', 'Ouvrez « Technologies » pour débloquer récoltes, bâtiments et unités. L’arbre compte quatre paliers : chaque technologie de départ mène à une technologie de palier 4. Le coût augmente avec le nombre de villes. La Philosophie réduit toutes les recherches de 33 %. La Fortification permet de construire des murailles.'],
   ['3. Exploiter', 'Touchez une case de votre territoire portant une ressource (fruits, animaux, poissons, céréales, minerai) pour la récolter ou y bâtir. Chaque récolte ajoute de la population.'],
   ['4. Faire grandir les villes', 'Quand la population atteint le seuil, la ville monte de niveau et vous choisissez un bonus. Connecter une ville à la capitale par la route ou un port ajoute aussi de la population.'],
   ['5. Les unités', 'Recrutez dans une ville libre (une unité de plus que le niveau de la ville). Une unité peut se déplacer puis attaquer si elle a « Assaut », ou attaquer puis bouger si elle a « Repli ».'],

@@ -1,9 +1,10 @@
-import { BUILDS, TECHS, UNITS, rewardChoices } from './data';
+import { BUILDS, FORTIFY_COST, TECHS, UNITS, rewardChoices } from './data';
 import {
   GameError,
   applyAction,
   attackTargets,
   canCapture,
+  canFortify,
   canMove,
   canResearch,
   cityById,
@@ -78,6 +79,11 @@ export function aiTakeTurn(initial: GameState): GameState {
   // 5. Recherche.
   const tech = pickTech(s, p);
   if (tech && canResearch(s, p, tech)) act({ type: 'research', tech });
+
+  // 5 bis. Murailles sur la capitale dès que la Fortification est connue.
+  const capital = ownedCities(s, p).find((c) => c.capital);
+  if (capital && canFortify(s, p, capital) && s.players[p].stars >= FORTIFY_COST + 6)
+    act({ type: 'fortify', cityId: capital.id });
 
   // 6. Recrutement.
   for (const c of ownedCities(s, p)) {
@@ -226,6 +232,15 @@ function pickTech(s: GameState, p: number): TechId | null {
     ['trade', s.turn > 12 ? 4 : 0],
     ['navigation', (counts.fish ?? 0) > 1 ? 2 : 0.5],
     ['diplomacy', s.turn > 16 ? 2 : 0],
+    ['fortification', s.turn > 10 ? 2 : 0],
+    ['longbow', s.turn > 12 && pl.techs.includes('archery') ? 3 : 0],
+    ['warships', (counts.fish ?? 0) > 2 && s.turn > 12 ? 2 : 0],
+    ['monarchy', ownedCities(s, p).length >= 4 ? 7 : 0],
+    ['admiralty', s.turn > 18 ? 2 : 0],
+    ['engineering', s.turn > 18 ? 3 : 0],
+    ['tactics', s.turn > 18 ? 2 : 0],
+    ['chivalry', s.turn > 16 && pl.techs.includes('riding') ? 3 : 0],
+    ['bastion', s.turn > 20 ? 2 : 0],
   ];
   let best: TechId | null = null;
   let bestVal = 0;

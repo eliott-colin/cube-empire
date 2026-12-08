@@ -109,15 +109,19 @@ export const REGULAR_TRIBES: TribeId[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Arbre technologique (3 paliers).
+// Arbre technologique (4 paliers). Chaque technologie de départ mène à une
+// technologie de palier 4, pour que toutes les tribus aient la même profondeur.
 // ---------------------------------------------------------------------------
 export interface TechDef {
   id: TechId;
   name: string;
-  tier: 1 | 2 | 3;
+  tier: 1 | 2 | 3 | 4;
   requires?: TechId;
   unlocks: string;
 }
+
+/** Coût de construction des murailles (technologie Fortification). */
+export const FORTIFY_COST = 6;
 
 export const TECHS: Record<TechId, TechDef> = {
   climbing: { id: 'climbing', name: 'Escalade', tier: 1, unlocks: 'Déplacement en montagne' },
@@ -138,15 +142,25 @@ export const TECHS: Record<TechId, TechDef> = {
   mathematics: { id: 'mathematics', name: 'Mathématiques', tier: 3, requires: 'forestry', unlocks: 'Catapulte' },
   trade: { id: 'trade', name: 'Commerce', tier: 3, requires: 'roads', unlocks: 'Marché' },
   diplomacy: { id: 'diplomacy', name: 'Diplomatie', tier: 3, requires: 'strategy', unlocks: 'Capucin (espion)' },
+  fortification: { id: 'fortification', name: 'Fortification', tier: 2, requires: 'archery', unlocks: `Murailles constructibles dans une ville (★${FORTIFY_COST})` },
+  longbow: { id: 'longbow', name: 'Arc long', tier: 3, requires: 'fortification', unlocks: 'Archers : +1 attaque, +1 défense' },
+  warships: { id: 'warships', name: 'Marine de guerre', tier: 3, requires: 'navigation', unlocks: 'Bateaux : attaque 3, défense 2, mouvement 3' },
+  monarchy: { id: 'monarchy', name: 'Monarchie', tier: 4, requires: 'philosophy', unlocks: '+1 étoile par ville et par tour' },
+  admiralty: { id: 'admiralty', name: 'Amirauté', tier: 4, requires: 'warships', unlocks: 'Ports : +1 étoile par tour. Bateaux : portée 3' },
+  engineering: { id: 'engineering', name: 'Ingénierie', tier: 4, requires: 'mathematics', unlocks: 'Catapultes : +1 mouvement, Assaut' },
+  tactics: { id: 'tactics', name: 'Tactique', tier: 4, requires: 'diplomacy', unlocks: 'Unités : +1 défense sur votre territoire. Défenseurs : +1 défense. Soins +2 PV' },
+  chivalry: { id: 'chivalry', name: 'Chevalerie', tier: 4, requires: 'trade', unlocks: 'Cavaliers : +1 attaque, +1 défense' },
+  bastion: { id: 'bastion', name: 'Bastion', tier: 4, requires: 'longbow', unlocks: 'Défense en ville x2,5 (x5 avec murailles)' },
 };
 
+
 export const TECH_ORDER: TechId[] = [
-  'climbing', 'mining', 'smithery', 'spirituality', 'philosophy',
-  'fishing', 'navigation',
-  'hunting', 'forestry', 'mathematics',
-  'organization', 'farming', 'strategy', 'diplomacy',
-  'riding', 'roads', 'trade',
-  'archery',
+  'climbing', 'mining', 'smithery', 'spirituality', 'philosophy', 'monarchy',
+  'fishing', 'navigation', 'warships', 'admiralty',
+  'hunting', 'forestry', 'mathematics', 'engineering',
+  'organization', 'farming', 'strategy', 'diplomacy', 'tactics',
+  'riding', 'roads', 'trade', 'chivalry',
+  'archery', 'fortification', 'longbow', 'bastion',
 ];
 
 // ---------------------------------------------------------------------------

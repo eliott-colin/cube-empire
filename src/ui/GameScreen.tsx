@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   BUILDS,
+  FORTIFY_COST,
   RESOURCE_NAMES,
   REWARD_LABELS,
   TECHS,
@@ -18,6 +19,7 @@ import {
   attackTargets,
   buildOptions,
   canAttack,
+  canFortify,
   canCapture,
   canMove,
   canResearch,
@@ -39,6 +41,7 @@ import {
   unitAt,
   unitCap,
   visibleTo,
+  unitStats,
 } from '@/game/engine';
 import type { Action, GameState } from '@/game/types';
 import { Btn } from './Btn';
@@ -232,7 +235,7 @@ export function GameScreen({ state, viewer, canAct, busy, onAction, onExit, subt
             <Text style={styles.h2}>Arbre technologique</Text>
             {hasTech(me, 'philosophy') && <Text style={styles.okText}>Alphabétisation : recherche -33 %</Text>}
             <ScrollView contentContainerStyle={{ gap: 6 }}>
-              {[1, 2, 3].map((tier) => (
+              {[1, 2, 3, 4].map((tier) => (
                 <View key={tier} style={{ gap: 6 }}>
                   <Text style={styles.h3}>Palier {tier}</Text>
                   {TECH_ORDER.filter((t) => TECHS[t].tier === tier).map((t) => {
@@ -398,6 +401,7 @@ function SelectionPanel({
 
   if (unit) {
     const def = UNITS[unit.type];
+    const st = unitStats(state, unit);
     const mine = unit.owner === viewer;
     const ownerName = state.players[unit.owner].name;
     blocks.push(
@@ -407,16 +411,16 @@ function SelectionPanel({
           {unit.boat ? ' (embarqué)' : ''}
         </Text>
         <Text style={styles.small}>
-          PV {unit.hp}/{def.hp} · Att {def.attack} · Déf {def.defense} · Mvt {def.move} · Portée {def.range}
-          {def.dash ? ' · Assaut' : ''}
-          {def.escape ? ' · Repli' : ''}
+          PV {unit.hp}/{def.hp} · Att {st.attack} · Déf {st.defense} · Mvt {st.move} · Portée {st.range}
+          {st.dash ? ' · Assaut' : ''}
+          {st.escape ? ' · Repli' : ''}
         </Text>
         {mine && canAct && (
           <>
             <Text style={styles.small}>
               {canMove(unit) ? 'Peut se déplacer. ' : ''}
-              {canAttack(unit) ? 'Peut attaquer. ' : ''}
-              {!canMove(unit) && !canAttack(unit) ? 'A terminé son tour.' : ''}
+              {canAttack(state, unit) ? 'Peut attaquer. ' : ''}
+              {!canMove(unit) && !canAttack(state, unit) ? 'A terminé son tour.' : ''}
             </Text>
             {attackTargets(state, unit).map((tg) => {
               const pv = previewCombat(state, unit, tg);
@@ -462,6 +466,17 @@ function SelectionPanel({
           </Text>
         )}
         {city.owner < 0 && <Text style={styles.small}>Envoyez une unité et tenez la position un tour pour fonder une ville.</Text>}
+        {mine && canAct && canFortify(state, viewer, city) && (
+          <View style={styles.row}>
+            <Btn
+              small
+              tone="ok"
+              label={`Construire des murailles ★${FORTIFY_COST}`}
+              disabled={me.stars < FORTIFY_COST}
+              onPress={() => run({ type: 'fortify', cityId: city.id })}
+            />
+          </View>
+        )}
         {mine && canAct && (() => {
           const occupied = !!unitAt(state, city.x, city.y);
           const full = homedUnits(state, city) >= unitCap(city);

@@ -1,6 +1,7 @@
 import {
   BOAT,
   BUILDS,
+  FORTIFY_COST,
   TECHS,
   TRIBES,
   UNITS,
@@ -367,7 +368,14 @@ export function ownedCities(s: GameState, p: number) {
 
 export function cityIncome(s: GameState, c: City): number {
   let v = c.level + (c.capital ? 1 : 0) + (c.workshop ? 1 : 0) + c.parks;
-  for (const t of s.tiles) if (t.terr === c.id && t.imp === 'market') v += 2;
+  const pl = c.owner >= 0 ? s.players[c.owner] : undefined;
+  const admiralty = !!pl && hasTech(pl, 'admiralty');
+  if (pl && hasTech(pl, 'monarchy')) v += 1;
+  for (const t of s.tiles) {
+    if (t.terr !== c.id) continue;
+    if (t.imp === 'market') v += 2;
+    if (t.imp === 'port' && admiralty) v += 1;
+  }
   return v;
 }
 
@@ -439,15 +447,47 @@ function updateConnections(s: GameState, p: number) {
 // Déplacements et combat
 // ===========================================================================
 
-export function unitStats(u: Unit) {
+/** Statistiques effectives d'une unité, bonus technologiques compris. */
+export function unitStats(s: GameState, u: Unit) {
   const d = UNITS[u.type];
-  if (u.boat) return { ...d, attack: BOAT.attack, defense: BOAT.defense, move: BOAT.move, range: BOAT.range };
-  return d;
+  const pl = s.players[u.owner];
+  const has = (t: TechId) => !!pl && hasTech(pl, t);
+  if (u.boat) {
+    const war = has('warships');
+    return {
+      ...d,
+      attack: war ? 3 : BOAT.attack,
+      defense: war ? 2 : BOAT.defense,
+      move: war ? 3 : BOAT.move,
+      range: has('admiralty') ? 3 : BOAT.range,
+    };
+  }
+  const st = { ...d };
+  if (u.type === 'archer' && has('longbow')) {
+    st.attack += 1;
+    st.defense += 1;
+  }
+  if (u.type === 'rider' && has('chivalry')) {
+    st.attack += 1;
+    st.defense += 1;
+  }
+  if (has('tactics')) {
+    if (u.type === 'defender') st.defense += 1;
+    // Tactique : toute unité terrestre défend mieux sur son propre territoire.
+    if (tileOwner(s, u.x, u.y) === u.owner) st.defense += 1;
+  }
+  if (u.type === 'catapult' && has('engineering')) {
+    st.move += 1;
+    st.dash = true;
+  }
+  return st;
 }
 
 export const canMove = (u: Unit) => !u.moved && (!u.attacked || UNITS[u.type].escape);
-export const canAttack = (u: Unit) =>
-  !u.attacked && (!u.moved || UNITS[u.type].dash) && unitStats(u).attack > 0;
+export function canAttack(s: GameState, u: Unit) {
+  const st = unitStats(s, u);
+  return !u.attacked && (!u.moved || st.dash) && st.attack > 0;
+}
 
 function passable(s: GameState, u: Unit, x: number, y: number): boolean {
   const t = tileAt(s, x, y);
@@ -471,8 +511,8 @@ function enemyAdjacent(s: GameState, u: Unit, x: number, y: number): boolean {
 export function reachable(s: GameState, u: Unit): Map<number, number> {
   const res = new Map<number, number>();
   if (!canMove(u)) return res;
-  const best = new Map<number, number>([[idx(s, u.x, u.y), unitStats(u).move]]);
-  const queue: [number, number, number][] = [[u.x, u.y, unitStats(u).move]];
+  const best = new Map<number, number>([[idx(s, u.x, u.y), unitStats(s, u).move]]);
+  const queue: [number, number, number][] = [[u.x, u.y, unitStats(s, u).move]];
   const frozen = s.players[u.owner].tribe === 'givrins';
   while (queue.length) {
     const [x, y, rem] = queue.shift()!;
@@ -511,8 +551,8 @@ export function visibleTo(s: GameState, target: Unit, p: number): boolean {
 }
 
 export function attackTargets(s: GameState, u: Unit): Unit[] {
-  if (!canAttack(u)) return [];
-  const range = unitStats(u).range;
+  if (!canAttack(s, u)) return [];
+  const range = unitStats(s, u).range;
   return s.units.filter(
     (o) =>
       isEnemy(s, u.owner, o.owner) &&
@@ -524,15 +564,19 @@ export function attackTargets(s: GameState, u: Unit): Unit[] {
 export function defenseBonus(s: GameState, u: Unit): number {
   const t = tileAt(s, u.x, u.y);
   const c = t.city !== undefined ? cityById(s, t.city) : undefined;
-  if (c && c.owner === u.owner) return c.walls ? 4 : 1.5;
+  if (c && c.owner === u.owner) {
+    const bastion = hasTech(s.players[u.owner], 'bastion');
+    if (c.walls) return bastion ? 5 : 4;
+    return bastion ? 2.5 : 1.5;
+  }
   if (t.t === 'mountain') return s.players[u.owner].tribe === 'montagnards' ? 2 : 1.5;
   if (t.t === 'forest') return 1.5;
   return 1;
 }
 
 export function previewCombat(s: GameState, a: Unit, d: Unit) {
-  const as = unitStats(a);
-  const ds = unitStats(d);
+  const as = unitStats(s, a);
+  const ds = unitStats(s, d);
   const aF = as.attack * (a.hp / UNITS[a.type].hp);
   const dF = ds.defense * defenseBonus(s, d) * (d.hp / UNITS[d.type].hp);
   const total = aF + dF;
@@ -673,7 +717,7 @@ export function applyAction(state: GameState, action: Action): GameState {
       if (d.hp <= 0) {
         s.units = s.units.filter((x) => x.id !== d.id);
         log(s, `${UNITS[a.type].name} de ${pl.name} détruit ${UNITS[d.type].name} de ${s.players[d.owner].name}.`);
-        if (unitStats(a).range === 1 && !a.boat && passable(s, a, d.x, d.y)) {
+        if (unitStats(s, a).range === 1 && !a.boat && passable(s, a, d.x, d.y)) {
           a.x = d.x;
           a.y = d.y;
           a.fresh = true;
@@ -716,7 +760,7 @@ export function applyAction(state: GameState, action: Action): GameState {
     case 'heal': {
       const u = ownUnit(action.unitId);
       if (u.moved || u.attacked) fail('L’unité a déjà agi.');
-      const gain = tileOwner(s, u.x, u.y) === p ? 4 : 2;
+      const gain = (tileOwner(s, u.x, u.y) === p ? 4 : 2) + (hasTech(pl, 'tactics') ? 2 : 0);
       u.hp = Math.min(UNITS[u.type].hp, u.hp + gain);
       u.moved = true;
       u.attacked = true;
@@ -788,6 +832,17 @@ export function applyAction(state: GameState, action: Action): GameState {
       if (action.kind === 'road' || action.kind === 'port') updateConnections(s, p);
       break;
     }
+    case 'fortify': {
+      const c = cityById(s, action.cityId);
+      if (!c || c.owner !== p) fail('Ville invalide.');
+      if (!hasTech(pl, 'fortification')) fail('Technologie manquante.');
+      if (c.walls) fail('Cette ville a déjà des murailles.');
+      if (pl.stars < FORTIFY_COST) fail('Étoiles insuffisantes.');
+      pl.stars -= FORTIFY_COST;
+      c.walls = true;
+      log(s, `${pl.name} fortifie ${c.name}.`);
+      break;
+    }
     case 'reward': {
       const c = cityById(s, action.cityId);
       if (!c || c.owner !== p || c.pendingRewards.length === 0) fail('Aucune récompense en attente.');
@@ -847,6 +902,8 @@ function applyReward(s: GameState, c: City, choice: LevelReward) {
       reveal(s, c.owner, c.x, c.y, 4);
       break;
     case 'walls':
+      // Murailles déjà construites (Fortification) : compensation en étoiles.
+      if (c.walls) pl.stars += FORTIFY_COST;
       c.walls = true;
       break;
     case 'resources':
@@ -943,6 +1000,10 @@ export function trainableUnits(s: GameState, p: number): UnitType[] {
     const d = UNITS[t];
     return d.trainable && (!d.tech || hasTech(pl, d.tech));
   });
+}
+
+export function canFortify(s: GameState, p: number, c: City): boolean {
+  return c.owner === p && !c.walls && hasTech(s.players[p], 'fortification');
 }
 
 export function canCapture(s: GameState, u: Unit): boolean {
