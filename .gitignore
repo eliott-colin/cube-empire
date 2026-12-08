@@ -41,3 +41,8 @@ example
 # generated native folders
 /ios
 /android
+.env
+
+# Sorties de contrôle des scripts Blender
+tools/blender/out/
+__pycache__/

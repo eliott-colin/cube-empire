@@ -1,98 +1,45 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { loadLocal } from '@/lib/localGame';
+import { Btn } from '@/ui/Btn';
+import { C } from '@/ui/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+export default function Menu() {
+  const [saved] = useState(() => loadLocal());
+  const canResume = saved && saved.state.winner === null;
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.logo}>
+          {['#d64541', '#e6b422', '#2e9e5b', '#2f6fd6'].map((c, i) => (
+            <View key={c} style={[styles.cube, { backgroundColor: c, transform: [{ rotate: '45deg' }, { translateY: i % 2 ? 8 : 0 }] }]} />
+          ))}
+        </View>
+        <Text style={styles.title}>Empire Cubique</Text>
+        <Text style={styles.subtitle}>Explorer · Étendre · Exploiter · Exterminer</Text>
+        <View style={styles.buttons}>
+          {canResume && <Btn tone="primary" label="Reprendre la partie" onPress={() => router.push('/play')} />}
+          <Btn tone={canResume ? 'neutral' : 'primary'} label="Solo contre l’IA" onPress={() => router.push({ pathname: '/solo', params: { kind: 'solo' } })} />
+          <Btn label="Passe et Joue (local)" onPress={() => router.push({ pathname: '/solo', params: { kind: 'hotseat' } })} />
+          <Btn label="Multijoueur en ligne" onPress={() => router.push('/online')} />
+          <Btn label="Comment jouer" onPress={() => router.push('/tutorial')} />
+        </View>
+        <Text style={styles.footer}>Le mode solo fonctionne sans connexion internet.</Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  root: { flex: 1, backgroundColor: C.bg },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  logo: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  cube: { width: 28, height: 28, borderRadius: 4 },
+  title: { color: C.text, fontSize: 38, fontWeight: '900', letterSpacing: 1 },
+  subtitle: { color: C.muted, fontSize: 14, marginBottom: 16 },
+  buttons: { width: '100%', maxWidth: 360, gap: 10 },
+  footer: { color: C.muted, fontSize: 12, marginTop: 20 },
 });
