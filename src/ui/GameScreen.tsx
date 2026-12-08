@@ -132,7 +132,7 @@ export function GameScreen({ state, viewer, canAct, busy, onAction, onExit, subt
       ) : (
         <Text style={styles.muted}>
           {canAct
-            ? 'Touchez une case, une unité ou une ville. Étoiles → Technologies → Unités → Capture.'
+            ? 'Touchez une de vos villes pour recruter des unités, ou une unité pour la déplacer.'
             : busy ?? 'En attente des autres joueurs…'}
         </Text>
       )}
@@ -462,19 +462,35 @@ function SelectionPanel({
           </Text>
         )}
         {city.owner < 0 && <Text style={styles.small}>Envoyez une unité et tenez la position un tour pour fonder une ville.</Text>}
-        {mine && canAct && (
-          <View style={styles.row}>
-            {trainableUnits(state, viewer).map((ut) => (
-              <Btn
-                key={ut}
-                small
-                label={`${UNITS[ut].name} ★${UNITS[ut].cost}`}
-                disabled={me.stars < UNITS[ut].cost || homedUnits(state, city) >= unitCap(city) || !!unitAt(state, city.x, city.y)}
-                onPress={() => run({ type: 'train', cityId: city.id, unit: ut })}
-              />
-            ))}
-          </View>
-        )}
+        {mine && canAct && (() => {
+          const occupied = !!unitAt(state, city.x, city.y);
+          const full = homedUnits(state, city) >= unitCap(city);
+          const blocked = occupied
+            ? 'Case de la ville occupée : déplacez l’unité pour recruter.'
+            : full
+              ? `Limite d’unités atteinte (${unitCap(city)}). Faites grandir la ville pour en former d’autres.`
+              : null;
+          return (
+            <View style={styles.recruit}>
+              <Text style={styles.recruitTitle}>Recruter une unité</Text>
+              <View style={styles.row}>
+                {trainableUnits(state, viewer).map((ut) => (
+                  <Btn
+                    key={ut}
+                    small
+                    tone="primary"
+                    label={`+ ${UNITS[ut].name} ★${UNITS[ut].cost}`}
+                    disabled={me.stars < UNITS[ut].cost || !!blocked}
+                    onPress={() => run({ type: 'train', cityId: city.id, unit: ut })}
+                  />
+                ))}
+              </View>
+              <Text style={styles.small}>
+                {blocked ?? 'Touchez une unité pour la former. Elle apparaît sur la case de la ville.'}
+              </Text>
+            </View>
+          );
+        })()}
       </View>,
     );
   }
@@ -523,7 +539,7 @@ const styles = StyleSheet.create({
   income: { color: C.muted, fontSize: 13, fontWeight: '600' },
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingBottom: 6 },
   sidePanel: { width: 340, backgroundColor: C.panel, flexGrow: 0 },
-  bottomPanel: { maxHeight: 230, backgroundColor: C.panel, flexGrow: 0 },
+  bottomPanel: { maxHeight: 300, backgroundColor: C.panel, flexGrow: 0 },
   bottomBar: { flexDirection: 'row', padding: 10, backgroundColor: C.panel },
   block: { backgroundColor: C.panelLight, borderRadius: 10, padding: 10, gap: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -533,6 +549,8 @@ const styles = StyleSheet.create({
   small: { color: C.muted, fontSize: 12 },
   h2: { color: C.text, fontSize: 20, fontWeight: '800' },
   h3: { color: C.text, fontSize: 15, fontWeight: '700' },
+  recruit: { gap: 6, marginTop: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(244,241,222,0.15)' },
+  recruitTitle: { color: C.accent, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { backgroundColor: C.panel, borderRadius: 14, padding: 16, gap: 10, width: '100%', maxWidth: 480 },
   techRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },

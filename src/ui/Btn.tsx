@@ -23,6 +23,7 @@ export function Btn({ label, onPress, disabled, tone = 'neutral', small, style }
         styles.btn,
         small && styles.small,
         { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
+        tone === 'neutral' && styles.outlined,
         style,
       ]}>
       <Text style={[styles.label, small && styles.smallLabel, tone === 'primary' && { color: '#14213d' }]}>
@@ -37,4 +38,5 @@ const styles = StyleSheet.create({
   small: { paddingVertical: 7, paddingHorizontal: 10, borderRadius: 8 },
   label: { color: C.text, fontWeight: '700', fontSize: 16 },
   smallLabel: { fontSize: 13 },
+  outlined: { borderWidth: 1, borderColor: 'rgba(244,241,222,0.3)' },
 });
