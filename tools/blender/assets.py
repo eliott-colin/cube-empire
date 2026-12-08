@@ -306,14 +306,17 @@ def keep(parent, x, y, w, h, flag_hex):
 # ===========================================================================
 # Villes
 # ===========================================================================
+CITY_L1_SCALE = 1.35  # la ville de niveau 1 restait masquée par une unité posée dessus
+
+
 def city(level: int, tribe_hex: str):
-    g = kit.group("Ville")
+    g = kit.group("Ville", scale=CITY_L1_SCALE if level == 1 else 1.0)
     roof = kit.darker(tribe_hex, 0.15)
     if level == 1:
         house(g, 0.02, 0.06, 0.22, 0.15, 0.12, roof, chimney=True)
         house(g, -0.18, -0.1, 0.12, 0.1, 0.08, roof, rot_z=90)
         for dx in (0.16, 0.2):
-            cyl(0.022, 0.02, 0.045, mat(P["wood"]), loc=(dx, -0.16, 0), segs=7)
+            cyl(0.022, 0.02, 0.045, mat(P["wood"]), loc=(dx, -0.16, 0), parent=g, segs=7)
         banner(g, 0.2, 0.1, 0, 0.22, tribe_hex)
     elif level == 2:
         house(g, -0.06, 0.12, 0.22, 0.15, 0.13, roof, chimney=True)

@@ -1,5 +1,4 @@
 // Fichier généré par tools/blender/render_sprites.py : ne pas modifier à la main.
-/* eslint-disable */
 
 /** Géométrie commune à tous les sprites (pixels de l'image source). */
 export const SPRITE_META = {

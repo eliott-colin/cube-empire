@@ -283,13 +283,13 @@ const TileOverlay = memo(function TileOverlay(p: OverlayProps) {
         <G pointerEvents="none">
           {p.edges.split(';').map((e, n) => {
             const [x1, y1, x2, y2] = e.split(',').map(Number);
-            return <Line key={n} x1={x1} y1={y1} x2={x2} y2={y2} stroke={p.borderColor} strokeWidth={2.5 * z} strokeOpacity={0.9} strokeLinecap="round" />;
+            return <Line key={n} x1={x1} y1={y1} x2={x2} y2={y2} stroke={p.borderColor} strokeWidth={1.8 * z} strokeOpacity={0.55} strokeDasharray={`${5 * z} ${4 * z}`} />;
           })}
         </G>
       )}
-      {p.reach && <Polygon pointerEvents="none" points={points} fill="#ffffff" fillOpacity={0.3} stroke="#ffffff" strokeWidth={1.5} />}
-      {p.attack && <Polygon pointerEvents="none" points={points} fill={C.danger} fillOpacity={0.35} stroke={C.danger} strokeWidth={2} />}
-      {p.selected && <Polygon pointerEvents="none" points={points} fill="none" stroke={C.accent} strokeWidth={3} />}
+      {p.reach && <Polygon pointerEvents="none" points={points} fill="#ffffff" fillOpacity={0.18} stroke="#ffffff" strokeOpacity={0.45} strokeWidth={1} strokeDasharray={`${4 * z} ${3 * z}`} />}
+      {p.attack && <Polygon pointerEvents="none" points={points} fill={C.danger} fillOpacity={0.25} stroke={C.danger} strokeOpacity={0.6} strokeWidth={1.2} strokeDasharray={`${4 * z} ${3 * z}`} />}
+      {p.selected && <Polygon pointerEvents="none" points={points} fill="none" stroke={C.accent} strokeOpacity={0.85} strokeWidth={2} />}
       {bar}
     </G>
   );
